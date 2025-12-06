@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Geometric Terrarium Tycoon</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Load OrbitControls for camera interaction -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Load TWEEN.js for coin gain animation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/20.0.3/tween.umd.js"></script>
+    <style>
+        /* Custom styles to ensure the canvas fills the viewport */
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Dark background */
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        /* Custom scrollbar for modal */
+        #plant-grid-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        #plant-grid-container::-webkit-scrollbar-thumb {
+            background-color: #4ade80;
+            border-radius: 4px;
+        }
+        /* Button style for better visibility/interaction */
+        .interactive-btn {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        /* Style for floating points on tap */
+        @keyframes float-up {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-50px) scale(0.8); opacity: 0; }
+        }
+        .floating-point-text {
+            position: absolute;
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: #fcd34d; /* Yellow text */
+            animation: float-up 0.8s ease-out forwards;
+            pointer-events: none;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            z-index: 50;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="scene-container" class="relative"></div>
+
+    <!-- Controls Bar - Fixed at the bottom, small and responsive -->
+    <div id="controls-bar" class="fixed bottom-0 left-0 w-full p-4 bg-gray-800 bg-opacity-95 shadow-2xl z-10">
+        <!-- Status Bar & Dynamic Upgrade Button Area -->
+        <div class="max-w-xl mx-auto mb-3 text-center text-sm text-white flex flex-col items-center space-y-2">
+            <!-- Main Status -->
+            <div class="flex justify-center space-x-4 flex-wrap gap-y-2">
+                <span id="level-display" class="font-bold bg-indigo-600 py-1 px-3 rounded-full shadow-lg">Level: 1</span>
+                <span id="resource-display" class="font-bold bg-yellow-500 text-gray-900 py-1 px-3 rounded-full shadow-lg">Coins: 100</span>
+                <!-- Updated display reflects new BASE_TAP_POWER -->
+                <span id="tap-power-display" class="font-bold bg-green-500 text-gray-900 py-1 px-3 rounded-full shadow-lg">Tap: 5</span>
+                <span id="passive-income-display" class="font-bold bg-teal-500 text-gray-900 py-1 px-3 rounded-full shadow-lg">Idle: 0/s</span>
+            </div>
+            
+            <!-- Upgrade Button (Dynamic) -->
+            <button id="upgrade-plant-btn" class="interactive-btn px-4 py-2 bg-purple-500 text-white font-bold rounded-xl shadow-lg hover:bg-purple-600 transition duration-150 transform hover:scale-105 text-sm hidden disabled:opacity-50" disabled>
+                ⚡ Upgrade Plant
+            </button>
+        </div>
+
+        <!-- Main Interaction Buttons Grid -->
+        <div class="max-w-xl mx-auto grid grid-cols-4 gap-2">
+            
+            <!-- Button 1: Open Plant Selection Modal -->
+            <button id="open-plant-modal-btn" class="interactive-btn px-3 py-2 bg-green-500 text-white font-bold rounded-lg hover:bg-green-600 transition duration-150 transform hover:scale-105 text-sm">
+                ➕ Add Plant
+            </button>
+
+            <!-- Button 2: Day/Night Toggle -->
+            <button id="day-night-btn" class="interactive-btn px-3 py-2 bg-yellow-500 text-gray-800 font-bold rounded-lg hover:bg-yellow-600 transition duration-150 transform hover:scale-105 text-sm">
+                ☀️ Cycle
+            </button>
+
+            <!-- Button 3: Toggle Greenhouse Mode -->
+            <button id="toggle-greenhouse-btn" class="interactive-btn px-3 py-2 bg-red-500 text-white font-bold rounded-lg hover:bg-red-600 transition duration-150 transform hover:scale-105 text-sm">
+                🏠 Greenhouse Off
+            </button>
+            
+            <!-- Button 4: Level Up Button -->
+            <button id="level-up-btn" class="interactive-btn px-3 py-2 bg-blue-500 text-white font-bold rounded-lg hover:bg-blue-600 transition duration-150 transform hover:scale-105 text-sm">
+                ⭐ Level Up (Cost: 50)
+            </button>
+        </div>
+    </div>
+
+    <!-- Plant Selection Modal (Hidden by default) -->
+    <div id="plant-modal" class="hidden fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-20 transition-opacity duration-300">
+        <div class="bg-gray-800 p-6 rounded-xl shadow-2xl w-11/12 max-w-3xl border-2 border-green-500 transform scale-100 transition-transform duration-300">
+            <div class="flex justify-between items-center mb-4 border-b border-gray-600 pb-2">
+                <h2 class="text-2xl font-extrabold text-white">Select a Plant to Grow</h2>
+                <button id="close-modal-btn" class="text-white hover:text-red-500 text-3xl leading-none">&times;</button>
+            </div>
+
+            <!-- Plant Grid Container -->
+            <div id="plant-grid-container" class="grid grid-cols-2 md:grid-cols-4 gap-4 max-h-[70vh] overflow-y-auto p-2">
+                <!-- Plant cards will be injected here by JavaScript -->
+            </div>
+
+            <p id="modal-message" class="mt-4 text-center text-red-400 hidden font-medium"></p>
+        </div>
+    </div>
+
+    <script>
+        // Global Three.js variables
+        let scene, camera, renderer, controls;
+        let raycaster, mouse; // For object interaction
+        let dayTime = true;
+        let isGreenhouseMode = false;
+        let greenhouseMesh = null;
+        let selectedOutline = null;
+        
+        const plants = []; // Stores { mesh, id, level }
+        let selectedPlant = null; // Stores the selected plant object from the 'plants' array
+        
+        const containerRadius = 3.5;
+        const groundY = -0.5;
+        const LEVEL_UP_COST = 50;
+        
+        // --- NEW/UPDATED GAME CONSTANTS ---
+        const BASE_TAP_POWER = 5; // <--- MODIFIED: Starting base power set to 5
+        const BASE_PASSIVE_INCOME = 0; // Passive income starts at 0, only from plants
+        const UPGRADE_COST_MULTIPLIER = 1.5; // Multiplier for upgrade cost
+        const UPGRADE_POWER_MULTIPLIER = 1.3; // Multiplier for power gain per level
+        
+        let autoIncomeInterval;
+
+        // --- Game State Variables ---
+        let currentLevel = 1;
+        let resources = 100;
+        let totalTapPower = BASE_TAP_POWER; // Dynamic power for tapping
+        let totalPassiveIncome = 0; // Dynamic income per second
+        
+        // --- Plant Catalog (id, name, type, cost, unlockLevel, icon, biome, maxLevel, baseScale, basePassiveIncome, baseTapPower) ---
+        const plantCatalog = [
+            // Note: baseTapPower affects the tap income of ALL taps, not just tapping the plant itself.
+            { id: 'bush', name: 'Moss Bush', type: 'ground', cost: 5, unlockLevel: 1, icon: '🌿', biome: 'General', maxLevel: 5, baseScale: 1, basePassiveIncome: 0.1, baseTapPower: 0.5 },
+            { id: 'hangingvine', name: 'Simple Vine', type: 'hanging', cost: 20, unlockLevel: 1, icon: 'dangling', biome: 'General', maxLevel: 4, baseScale: 1, basePassiveIncome: 0.5, baseTapPower: 0.2 },
+
+            // Desert Biome Plants
+            { id: 'cactus', name: 'Desert Cactus', type: 'ground', cost: 10, unlockLevel: 1, icon: '🌵', biome: 'Desert', maxLevel: 5, baseScale: 1, basePassiveIncome: 0.3, baseTapPower: 0.7 },
+            { id: 'pinetree', name: 'Mini Pine', type: 'ground', cost: 15, unlockLevel: 1, icon: '🌲', biome: 'Desert', maxLevel: 4, baseScale: 1.2, basePassiveIncome: 0.4, baseTapPower: 0.4 },
+
+            // Rainforest Biome Plants
+            { id: 'fern', name: 'Rainforest Fern', type: 'ground', cost: 25, unlockLevel: 2, icon: '🌱', biome: 'Rainforest', maxLevel: 6, baseScale: 1, basePassiveIncome: 0.8, baseTapPower: 0.6 },
+            { id: 'spiderplant', name: 'Spider Plant', type: 'hanging', cost: 35, unlockLevel: 3, icon: '🕸️', biome: 'Rainforest', maxLevel: 5, baseScale: 1.1, basePassiveIncome: 1.0, baseTapPower: 0.1 },
+            
+            // Flower/Fruit Biome Plant
+            { id: 'tulip', name: 'Colorful Tulip', type: 'ground', cost: 30, unlockLevel: 2, icon: '🌷', biome: 'Flower', maxLevel: 5, baseScale: 0.8, basePassiveIncome: 0.7, baseTapPower: 0.9 },
+            { id: 'berrybush', name: 'Berry Bush', type: 'ground', cost: 40, unlockLevel: 3, icon: '🍇', biome: 'Fruit', maxLevel: 5, baseScale: 1.3, basePassiveIncome: 1.2, baseTapPower: 0.3 },
+        ];
+
+        // --- Utility Functions ---
+
+        function formatNumber(n) {
+            return n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        }
+
+        function updateUI() {
+            document.getElementById('level-display').textContent = `Level: ${currentLevel}`;
+            document.getElementById('resource-display').textContent = `Coins: ${formatNumber(resources)}`;
+            document.getElementById('level-up-btn').textContent = `⭐ Level Up (Cost: ${LEVEL_UP_COST})`;
+            
+            // NEW POWER DISPLAYS
+            document.getElementById('tap-power-display').textContent = `Tap: ${formatNumber(totalTapPower)}`;
+            document.getElementById('passive-income-display').textContent = `Idle: ${formatNumber(totalPassiveIncome)}/s`;
+            
+            selectPlant(selectedPlant); // Re-run selection logic to update upgrade button state
+            renderPlantCards(); // Refresh cards in modal
+        }
+
+        function showMessage(text, isError = false) {
+            const modalMessage = document.getElementById('modal-message');
+            
+            // If the modal is open, use the dedicated modal message area
+            if (!document.getElementById('plant-modal').classList.contains('hidden')) {
+                modalMessage.textContent = text;
+                modalMessage.classList.remove('hidden', 'text-red-400', 'text-green-400');
+                modalMessage.classList.add(isError ? 'text-red-400' : 'text-green-400');
+            } else {
+                 // For non-modal messages (like coin gain), use a temporary display at the top
+                const sceneContainer = document.getElementById('scene-container');
+                const tempMsg = document.createElement('div');
+                tempMsg.className = `floating-point-text absolute z-[100]`;
+                tempMsg.textContent = text;
+                
+                // Position above the center of the viewport - use a central position for consistency
+                // Use event coordinates only if available and within bounds, otherwise use center.
+                const x = event && event.clientX ? event.clientX : window.innerWidth / 2;
+                const y = event && event.clientY ? event.clientY : window.innerHeight / 2;
+
+                tempMsg.style.left = `${x}px`;
+                tempMsg.style.top = `${y}px`;
+
+                sceneContainer.appendChild(tempMsg);
+                
+                // Remove indicator after animation
+                setTimeout(() => tempMsg.remove(), 800);
+            }
+        }
+        
+        // Helper to create the coin visual (simple green sphere)
+        function createCoinIndicator(position, value) {
+            const geometry = new THREE.SphereGeometry(0.15, 8, 8);
+            const material = new THREE.MeshBasicMaterial({ color: 0xffd700, transparent: true, opacity: 1 }); // Gold color
+            const sphere = new THREE.Mesh(geometry, material);
+            sphere.userData.value = value;
+            sphere.position.copy(position);
+            sphere.position.y += 0.5; // Slightly above the hit point
+            return sphere;
+        }
+        
+        // --- NEW POWER CALCULATION ---
+        function calculateTotalPowers() {
+            let tapSum = BASE_TAP_POWER;
+            let passiveSum = BASE_PASSIVE_INCOME;
+
+            plants.forEach(plant => {
+                const catalog = plantCatalog.find(p => p.id === plant.id);
+                if (!catalog) return;
+
+                // Power calculation: Base Power * (Multiplier ^ (Level - 1))
+                const powerMultiplier = Math.pow(UPGRADE_POWER_MULTIPLIER, plant.level - 1);
+                
+                tapSum += catalog.baseTapPower * powerMultiplier;
+                passiveSum += catalog.basePassiveIncome * powerMultiplier;
+            });
+
+            totalTapPower = tapSum;
+            totalPassiveIncome = passiveSum;
+        }
+
+        function calculatePowerGain(plantId, newLevel) {
+            const catalog = plantCatalog.find(p => p.id === plantId);
+            if (!catalog) return { tap: 0, idle: 0 };
+            
+            // Power multiplier for the NEW level
+            const newPowerMultiplier = Math.pow(UPGRADE_POWER_MULTIPLIER, newLevel - 1);
+            
+            const tapGain = catalog.baseTapPower * newPowerMultiplier;
+            const idleGain = catalog.basePassiveIncome * newPowerMultiplier;
+            
+            return { tap: tapGain, idle: idleGain };
+        }
+        
+        // --- Game Logic (Points, Level, Upgrade) ---
+
+        function startPassiveIncomeLoop() {
+            if (autoIncomeInterval) {
+                clearInterval(autoIncomeInterval);
+            }
+            // Recalculate powers before starting the loop
+            calculateTotalPowers();
+            
+            autoIncomeInterval = setInterval(() => {
+                const income = totalPassiveIncome; // Use the calculated total
+                resources += income;
+                updateUI(); 
+                // Show passive income message less frequently, e.g., every 5 seconds
+                if (Date.now() % 5000 < 1000 && income > 0) { 
+                    showMessage(`+${formatNumber(income)} Coins (Idle)`, false);
+                }
+            }, 1000); 
+        }
+
+        function gainCoinsFromTap(point, event) {
+            const gainedCoins = totalTapPower; // Use the calculated total tap power
+            resources += gainedCoins; 
+            
+            // Visual feedback for coin gain (Text and Sphere)
+            showMessage(`+${formatNumber(gainedCoins)} Coins! (Tap)`, false);
+            
+            const coinIndicator = createCoinIndicator(point, gainedCoins);
+            scene.add(coinIndicator);
+            
+            // Animate the coin indicator up and fade out
+            new TWEEN.Tween(coinIndicator.position)
+                .to({ y: coinIndicator.position.y + 1.5 }, 500)
+                .easing(TWEEN.Easing.Quadratic.Out)
+                .start();
+                
+            new TWEEN.Tween(coinIndicator.material)
+                .to({ opacity: 0 }, 500)
+                .start();
+
+            // Remove indicator after animation
+            setTimeout(() => {
+                scene.remove(coinIndicator);
+                coinIndicator.geometry.dispose();
+                coinIndicator.material.dispose();
+            }, 550);
+            
+            updateUI();
+        }
+
+        function levelUp() {
+            if (resources >= LEVEL_UP_COST) {
+                resources -= LEVEL_UP_COST;
+                currentLevel++;
+                showMessage(`Leveled up to Level ${currentLevel}!`, false);
+            } else {
+                showMessage(`Need ${LEVEL_UP_COST} Coins to Level Up.`, true);
+            }
+            updateUI();
+        }
+        
+        function selectPlant(plantData) {
+            // 1. Clear existing outline
+            if (selectedOutline) {
+                scene.remove(selectedOutline);
+                selectedOutline.geometry.dispose();
+                selectedOutline.material.dispose();
+                selectedOutline = null;
+            }
+            
+            selectedPlant = plantData;
+
+            const upgradeBtn = document.getElementById('upgrade-plant-btn');
+            
+            if (plantData) {
+                const mesh = plantData.mesh;
+                const catalogData = plantCatalog.find(p => p.id === plantData.id);
+
+                // 2. Highlight the selected plant (Wireframe Sphere)
+                const box = new THREE.Box3().setFromObject(mesh);
+                const size = box.getSize(new THREE.Vector3());
+                const center = box.getCenter(new THREE.Vector3());
+                
+                const radius = Math.max(size.x, size.y, size.z) / 2 + 0.3; // Add a buffer
+                
+                const geometry = new THREE.SphereGeometry(radius, 16, 16); 
+                const material = new THREE.MeshBasicMaterial({ color: 0x00ff00, wireframe: true, transparent: true, opacity: 0.5 });
+                selectedOutline = new THREE.Mesh(geometry, material);
+                
+                selectedOutline.position.copy(center); 
+                scene.add(selectedOutline);
+
+                // 3. Update Upgrade button state and text
+                const nextLevel = plantData.level + 1;
+                // Cost calculation: Base Cost * Multiplier ^ CurrentLevel
+                const cost = Math.ceil(catalogData.cost * Math.pow(UPGRADE_COST_MULTIPLIER, plantData.level));
+                const canAfford = resources >= cost;
+
+                if (plantData.level < catalogData.maxLevel) {
+                    const powerGains = calculatePowerGain(plantData.id, nextLevel);
+
+                    upgradeBtn.textContent = `⚡ Upgrade ${catalogData.icon} (Lvl ${plantData.level} -> ${nextLevel}) - ${formatNumber(cost)} Coins`;
+                    // Optional power preview (too long for button text): `+${powerGains.tap.toFixed(1)} Tap | +${powerGains.idle.toFixed(1)}/s Idle`
+                    
+                    upgradeBtn.onclick = () => upgradePlant(plantData, cost);
+                    upgradeBtn.classList.remove('hidden', 'bg-gray-500');
+                    upgradeBtn.disabled = !canAfford;
+                    
+                    upgradeBtn.classList.toggle('bg-purple-500', canAfford);
+                    upgradeBtn.classList.toggle('bg-gray-500', !canAfford);
+
+                } else {
+                    upgradeBtn.textContent = `MAX LEVEL ${catalogData.icon} (Lvl ${plantData.level})`;
+                    upgradeBtn.onclick = null;
+                    upgradeBtn.classList.remove('hidden', 'bg-purple-500');
+                    upgradeBtn.classList.add('bg-gray-500', 'opacity-50');
+                    upgradeBtn.disabled = true;
+                }
+                
+            } else {
+                // No plant selected, hide button
+                upgradeBtn.classList.add('hidden');
+            }
+        }
+
+        function upgradePlant(plantData, cost) {
+            const catalogData = plantCatalog.find(p => p.id === plantData.id);
+
+            if (resources < cost || plantData.level >= catalogData.maxLevel) {
+                showMessage(`Cannot upgrade. Need ${formatNumber(cost)} Coins.`, true);
+                return;
+            }
+            
+            // 1. Deduct resources
+            resources -= cost;
+
+            // 2. Increase level and calculate new scale
+            plantData.level++;
+            // Calculate new scale factor: increases by 30% of base scale per level
+            const newScaleFactor = catalogData.baseScale + 0.3 * (plantData.level - 1); 
+            
+            // Preserve current position
+            const { x, y, z } = plantData.mesh.position;
+            
+            // IMPORTANT: Remove the old mesh and add a new one with the correct scale
+            scene.remove(plantData.mesh);
+            
+            // Dispose of old geometry and material (if not shared)
+            plantData.mesh.traverse(child => {
+                if (child.isMesh) {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) {
+                        if (Array.isArray(child.material)) {
+                            child.material.forEach(m => m.dispose());
+                        } else {
+                            child.material.dispose();
+                        }
+                    }
+                }
+            });
+
+            const creationFn = getPlantCreationFunction(plantData.id);
+            const newMesh = creationFn(); // Recreate base geometry
+
+            // Apply the new scale and restore position
+            newMesh.scale.set(newScaleFactor, newScaleFactor, newScaleFactor);
+            newMesh.position.set(x, y, z); 
+            
+            // Ensure the new mesh is stored as the plant mesh and added to the scene
+            plantData.mesh = newMesh;
+            scene.add(plantData.mesh);
+            
+            // 3. Recalculate total power
+            calculateTotalPowers();
+            startPassiveIncomeLoop(); // Restart loop with new passive income
+
+            showMessage(`${catalogData.name} upgraded to Level ${plantData.level} and grew bigger!`, false);
+            
+            // Re-select to update the outline and button state
+            selectPlant(plantData); 
+            updateUI(); 
+        }
+
+        function handlePlantPlacement(plantId) {
+            const plantData = plantCatalog.find(p => p.id === plantId);
+            
+            const isLevelMet = currentLevel >= plantData.unlockLevel;
+            const isCostMet = resources >= plantData.cost;
+
+            if (!isLevelMet) {
+                showMessage(`Must be Level ${plantData.unlockLevel} to plant the ${plantData.name}.`, true);
+                return;
+            }
+
+            if (!isCostMet) {
+                showMessage(`Need ${plantData.cost} Coins to plant the ${plantData.name}.`, true);
+                return;
+            }
+
+            // Deduct resources and place plant
+            resources -= plantData.cost;
+            
+            let newPlantMesh;
+            if (plantData.type === 'ground') {
+                newPlantMesh = addRandomGroundPlant(plantId);
+            } else if (plantData.type === 'hanging') {
+                newPlantMesh = addHangingPlant(plantId);
+            }
+            
+            // Add the new plant to the state
+            if (newPlantMesh) {
+                plants.push({ mesh: newPlantMesh, id: plantId, level: 1 });
+            }
+
+            // Recalculate power and update UI
+            calculateTotalPowers();
+            startPassiveIncomeLoop(); // Restart loop with new passive income
+
+            showMessage(`Planted ${plantData.name} for ${plantData.cost} Coins.`, false);
+            togglePlantModal(false);
+            updateUI();
+        }
+
+        // --- Modal & UI Control ---
+        
+        function togglePlantModal(show) {
+            const modal = document.getElementById('plant-modal');
+            if (show === false || (show === undefined && !modal.classList.contains('hidden'))) {
+                modal.classList.add('hidden');
+            } else {
+                renderPlantCards(); // Refresh cards when opening
+                modal.classList.remove('hidden');
+            }
+            // Clear message when closing
+            if (modal.classList.contains('hidden')) {
+                document.getElementById('modal-message').classList.add('hidden');
+            }
+        }
+
+        function renderPlantCards() {
+            const container = document.getElementById('plant-grid-container');
+            container.innerHTML = ''; 
+
+            plantCatalog.forEach(plant => {
+                const isLevelMet = currentLevel >= plant.unlockLevel;
+                const isCostMet = resources >= plant.cost;
+                const isAvailable = isLevelMet && isCostMet;
+                const isDisabled = !isAvailable;
+
+                // Base classes
+                let cardClasses = `p-4 rounded-xl shadow-lg transition-all duration-200 cursor-pointer text-center border-2`;
+                let buttonClasses = `mt-2 w-full py-1 rounded font-bold text-sm`;
+                let statusText = '';
+                
+                if (isDisabled) {
+                    cardClasses += ' bg-gray-600 border-gray-500 opacity-50 cursor-not-allowed';
+                    buttonClasses += ' bg-gray-500 text-gray-300';
+                    if (!isLevelMet) {
+                        statusText = `Requires Lvl ${plant.unlockLevel}`;
+                    } else if (!isCostMet) {
+                        statusText = `Need ${formatNumber(plant.cost)} Coins`;
+                    }
+                } else {
+                    cardClasses += ' bg-gray-700 border-green-500 hover:bg-gray-600 hover:scale-[1.03]';
+                    buttonClasses += ' bg-green-500 text-white hover:bg-green-600';
+                    statusText = 'Ready to Plant';
+                }
+
+                const cardHTML = `
+                    <div class="${cardClasses}" data-plant-id="${plant.id}">
+                        <div class="text-4xl mb-2">${plant.icon}</div>
+                        <h3 class="font-bold text-white text-lg">${plant.name}</h3>
+                        <p class="text-xs text-gray-400 mb-1">Base Tap: ${formatNumber(plant.baseTapPower)} | Base Idle: ${formatNumber(plant.basePassiveIncome)}/s</p>
+                        <p class="text-sm font-semibold ${isCostMet ? 'text-yellow-400' : 'text-red-400'}">Cost: ${formatNumber(plant.cost)} Coins</p>
+                        <p class="text-xs ${isLevelMet ? 'text-green-400' : 'text-red-400'}">${statusText}</p>
+                        <button class="${buttonClasses}" onclick="handlePlantPlacement('${plant.id}')" ${isDisabled ? 'disabled' : ''}>
+                            Plant
+                        </button>
+                    </div>
+                `;
+                container.insertAdjacentHTML('beforeend', cardHTML);
+            });
+        }
+
+
+        // --- Three.js Logic (Lighting, Environment, Setup) ---
+        
+        function setupLighting(isDay) {
+            if (!scene) return;
+            
+            scene.traverse(child => {
+                if (child.isLight && child.name !== 'AmbientLight') {
+                    scene.remove(child);
+                }
+            });
+
+            if (!scene.getObjectByName('AmbientLight')) {
+                const ambientIntensity = isGreenhouseMode ? 0.7 : 0.5;
+                const ambient = new THREE.AmbientLight(0x404040, ambientIntensity); 
+                ambient.name = 'AmbientLight';
+                scene.add(ambient);
+            }
+
+            if (isDay) {
+                const sunLight = new THREE.DirectionalLight(0xffffff, 1.5);
+                sunLight.position.set(5, 10, 5);
+                sunLight.castShadow = true;
+                sunLight.shadow.mapSize.width = 1024;
+                sunLight.shadow.mapSize.height = 1024;
+                sunLight.shadow.camera.near = 0.5;
+                sunLight.shadow.camera.far = 50;
+                scene.add(sunLight);
+            } else {
+                const moonLight = new THREE.PointLight(0x7c7cff, 1.0, 50);
+                moonLight.position.set(0, 5, 0);
+                scene.add(moonLight);
+            }
+            dayTime = isDay;
+        }
+
+        function toggleDayNight() {
+            dayTime = !dayTime;
+            setupLighting(dayTime);
+            document.getElementById('day-night-btn').textContent = dayTime ? '☀️ Cycle' : '🌙 Cycle';
+            if (scene) {
+                scene.background.set(dayTime ? 0x87ceeb : 0x0a0a20);
+                if (isGreenhouseMode) {
+                    scene.fog = new THREE.Fog(0x8fbc8f, 1, 20); 
+                }
+            }
+        }
+        
+        function createGreenhouseStructure() {
+            const size = containerRadius * 3;
+            const geometry = new THREE.BoxGeometry(size, size * 1.5, size);
+            const material = new THREE.MeshBasicMaterial({
+                color: 0x55ff55,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.15
+            });
+            
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.y = size * 1.5 / 2 - 2;
+            return mesh;
+        }
+
+        function toggleGreenhouseMode() {
+            isGreenhouseMode = !isGreenhouseMode;
+            const button = document.getElementById('toggle-greenhouse-btn');
+
+            if (isGreenhouseMode) {
+                button.textContent = '🪴 Greenhouse On';
+                button.classList.remove('bg-red-500', 'hover:bg-red-600');
+                button.classList.add('bg-cyan-600', 'hover:bg-cyan-700');
+                
+                scene.fog = new THREE.Fog(0x8fbc8f, 1, 20); 
+                greenhouseMesh = createGreenhouseStructure();
+                scene.add(greenhouseMesh);
+                
+            } else {
+                button.textContent = '🏠 Greenhouse Off';
+                button.classList.remove('bg-cyan-600', 'hover:bg-cyan-700');
+                button.classList.add('bg-red-500', 'hover:bg-red-600');
+                
+                scene.fog = null;
+                if (greenhouseMesh) {
+                    scene.remove(greenhouseMesh);
+                    greenhouseMesh.geometry.dispose();
+                    greenhouseMesh.material.dispose();
+                    greenhouseMesh = null;
+                }
+            }
+            setupLighting(dayTime); 
+        }
+
+        let containerMesh = null;
+        function createTerrariumContainer() {
+            const geometry = new THREE.SphereGeometry(containerRadius, 32, 32);
+            const material = new THREE.MeshPhysicalMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.2,
+                metalness: 0,
+                roughness: 0.1,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.1,
+            });
+            containerMesh = new THREE.Mesh(geometry, material);
+            containerMesh.receiveShadow = true;
+            containerMesh.position.y = containerRadius * 0.75;
+            containerMesh.name = 'TerrariumContainer'; // Tag for raycasting
+            scene.add(containerMesh);
+        }
+
+        let groundMesh = null;
+        function createGround() {
+            const geometry = new THREE.CylinderGeometry(containerRadius - 0.2, containerRadius - 0.2, 1, 32);
+            const material = new THREE.MeshStandardMaterial({ color: 0x3d2c18 });
+            groundMesh = new THREE.Mesh(geometry, material); 
+            groundMesh.receiveShadow = true;
+            groundMesh.position.y = groundY;
+            groundMesh.name = 'Ground'; // Tag for raycasting
+            scene.add(groundMesh);
+        }
+
+        // --- Plant Geometry Functions (Simple base geometries) ---
+
+        function createCactus() {
+            const group = new THREE.Group();
+            const stemGeom = new THREE.CylinderGeometry(0.25, 0.35, 2.0, 8);
+            const stemMat = new THREE.MeshStandardMaterial({ color: 0x5a9a4b });
+            const stem = new THREE.Mesh(stemGeom, stemMat);
+            stem.castShadow = true;
+            stem.position.y = 1.0; 
+            group.add(stem);
+            group.name = 'Cactus';
+            return group;
+        }
+
+        function createPineTree() {
+            const group = new THREE.Group();
+            const trunkGeom = new THREE.CylinderGeometry(0.15, 0.2, 1, 8);
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4f433a });
+            const trunk = new THREE.Mesh(trunkGeom, trunkMat);
+            trunk.castShadow = true;
+            trunk.position.y = 0.5;
+            group.add(trunk);
+            
+            const foliageGeom = new THREE.ConeGeometry(1.0, 2.0, 16);
+            const foliageMat = new THREE.MeshStandardMaterial({ color: 0x228b22 });
+            const foliage = new THREE.Mesh(foliageGeom, foliageMat);
+            foliage.castShadow = true;
+            foliage.position.y = 1.8;
+            group.add(foliage);
+            group.name = 'PineTree';
+            return group;
+        }
+
+        function createBush() {
+            const group = new THREE.Group();
+            const bushMat = new THREE.MeshStandardMaterial({ color: 0x38761d });
+            const sphereGeom = new THREE.SphereGeometry(0.7, 12, 12);
+            const sphere = new THREE.Mesh(sphereGeom, bushMat);
+            sphere.castShadow = true;
+            sphere.position.y = 0.7;
+            group.add(sphere);
+            group.name = 'MossBush';
+            return group;
+        }
+        
+        function createFern() {
+            const group = new THREE.Group();
+            const stemMat = new THREE.MeshStandardMaterial({ color: 0x008000 });
+            const trunkGeom = new THREE.CylinderGeometry(0.1, 0.1, 0.5, 6);
+            const trunk = new THREE.Mesh(trunkGeom, stemMat);
+            trunk.position.y = 0.25;
+            group.add(trunk);
+            group.name = 'Fern';
+            return group;
+        }
+        
+        function createTulip() {
+            const group = new THREE.Group();
+            const stemMat = new THREE.MeshStandardMaterial({ color: 0x338833 });
+            const petalMat = new THREE.MeshStandardMaterial({ color: 0xff00ff });
+
+            const stemGeom = new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6);
+            const stem = new THREE.Mesh(stemGeom, stemMat);
+            stem.position.y = 0.75;
+            group.add(stem);
+
+            const budGeom = new THREE.ConeGeometry(0.4, 0.8, 6);
+            const bud = new THREE.Mesh(budGeom, petalMat);
+            bud.position.y = 1.7;
+            group.add(bud);
+            group.name = 'Tulip';
+            return group;
+        }
+        
+        function createBerryBush() {
+            const group = new THREE.Group();
+            const bushMat = new THREE.MeshStandardMaterial({ color: 0x337733 });
+            const berryMat = new THREE.MeshStandardMaterial({ color: 0x800000 });
+
+            const sphereGeom = new THREE.SphereGeometry(1.0, 16, 16);
+            const sphere = new THREE.Mesh(sphereGeom, bushMat);
+            sphere.castShadow = true;
+            sphere.position.y = 1.0;
+            group.add(sphere);
+
+            for (let i = 0; i < 5; i++) {
+                const berryGeom = new THREE.SphereGeometry(0.15, 8, 8);
+                const berry = new THREE.Mesh(berryGeom, berryMat);
+                berry.position.set(
+                    sphere.position.x + THREE.MathUtils.randFloat(-0.7, 0.7),
+                    sphere.position.y + THREE.MathUtils.randFloat(-0.7, 0.7),
+                    sphere.position.z + THREE.MathUtils.randFloat(-0.7, 0.7)
+                );
+                group.add(berry);
+            }
+            group.name = 'BerryBush';
+            return group;
+        }
+
+        function createHangingVine() {
+            const group = new THREE.Group();
+            const ropeMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+            const potMat = new THREE.MeshStandardMaterial({ color: 0x964b00 });
+
+            // 1. Rope (Cylinder)
+            const ropeGeom = new THREE.CylinderGeometry(0.02, 0.02, 3, 6);
+            const rope = new THREE.Mesh(ropeGeom, ropeMat);
+            rope.position.y = containerRadius + 0.5;
+            group.add(rope);
+
+            // 2. Pot (Cylinder/Cone)
+            const potGeom = new THREE.CylinderGeometry(0.3, 0.2, 0.5, 12);
+            const pot = new THREE.Mesh(potGeom, potMat);
+            pot.position.y = containerRadius - 0.5;
+            pot.castShadow = true;
+            group.add(pot);
+            group.name = 'HangingVine';
+            return group;
+        }
+        
+        function createSpiderPlant() {
+            const group = new THREE.Group();
+            const potMat = new THREE.MeshStandardMaterial({ color: 0x964b00 });
+
+            // 1. Rope (Cylinder)
+            const ropeGeom = new THREE.CylinderGeometry(0.02, 0.02, 3, 6);
+            const rope = new THREE.Mesh(ropeGeom, new THREE.MeshStandardMaterial({ color: 0x333333 }));
+            rope.position.y = containerRadius + 0.5;
+            group.add(rope);
+
+            // 2. Pot (Cylinder/Cone)
+            const potGeom = new THREE.CylinderGeometry(0.3, 0.2, 0.5, 12);
+            const pot = new THREE.Mesh(potGeom, potMat);
+            pot.position.y = containerRadius - 0.5;
+            pot.castShadow = true;
+            group.add(pot);
+            group.name = 'SpiderPlant';
+            return group;
+        }
+
+        // --- Plant Placement Functions ---
+
+        function getPlantCreationFunction(plantId) {
+            switch (plantId) {
+                case 'cactus': return createCactus;
+                case 'pinetree': return createPineTree;
+                case 'bush': return createBush;
+                case 'fern': return createFern; 
+                case 'tulip': return createTulip; 
+                case 'berrybush': return createBerryBush; 
+                case 'hangingvine': return createHangingVine;
+                case 'spiderplant': return createSpiderPlant; 
+                default: return createBush; 
+            }
+        }
+        
+        function addRandomGroundPlant(plantId) {
+            const creationFn = getPlantCreationFunction(plantId);
+            const catalogData = plantCatalog.find(p => p.id === plantId);
+            const buffer = 1.0;
+            let x, z;
+            do {
+                x = THREE.MathUtils.randFloat(-containerRadius + buffer, containerRadius - buffer);
+                z = THREE.MathUtils.randFloat(-containerRadius + buffer, containerRadius - buffer);
+            } while (Math.sqrt(x * x + z * z) > containerRadius - buffer);
+
+            const newPlant = creationFn();
+            
+            // Apply initial scale based on catalog
+            newPlant.scale.set(catalogData.baseScale, catalogData.baseScale, catalogData.baseScale);
+            
+            // Set position relative to ground plane
+            newPlant.position.set(x, groundY + 0.5, z);
+
+            scene.add(newPlant);
+            return newPlant;
+        }
+
+        function addHangingPlant(plantId) {
+            const creationFn = getPlantCreationFunction(plantId);
+            const catalogData = plantCatalog.find(p => p.id === plantId);
+            const buffer = 0.5;
+            let x, z;
+            x = THREE.MathUtils.randFloat(-containerRadius + buffer, containerRadius - buffer) * 0.5;
+            z = THREE.MathUtils.randFloat(-containerRadius + buffer, containerRadius - buffer) * 0.5;
+            
+            const newPlant = creationFn();
+            
+            // Apply initial scale based on catalog
+            newPlant.scale.set(catalogData.baseScale, catalogData.baseScale, catalogData.baseScale);
+            
+            // Set position higher for hanging plants
+            newPlant.position.set(x, containerRadius * 0.5, z);
+
+            scene.add(newPlant);
+            return newPlant;
+        }
+        
+        // --- Core Setup & Animation ---
+        
+        function init() {
+            // Scene Setup
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87ceeb); // Light blue sky for day
+            scene.fog = new THREE.Fog(0x87ceeb, 1, 50);
+
+            // Camera Setup
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 5, 8); 
+
+            // Renderer Setup
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('scene-container').appendChild(renderer.domElement);
+
+            // Controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.minDistance = 3;
+            controls.maxDistance = 15;
+            controls.maxPolarAngle = Math.PI / 2 - 0.1; // Prevent going below ground
+
+            // Lighting
+            setupLighting(true);
+
+            // Objects
+            createTerrariumContainer();
+            createGround();
+
+            // Raycasting setup
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+            
+            // Initial calculation
+            calculateTotalPowers();
+
+            // Initial UI Update
+            updateUI();
+            
+            // Event Listeners
+            window.addEventListener('resize', onWindowResize);
+            // Use pointerdown/touchstart for more immediate feedback and better mobile support
+            renderer.domElement.addEventListener('pointerdown', onCanvasClick, false);
+            
+            document.getElementById('open-plant-modal-btn').addEventListener('click', () => togglePlantModal(true));
+            document.getElementById('close-modal-btn').addEventListener('click', () => togglePlantModal(false));
+            document.getElementById('day-night-btn').addEventListener('click', toggleDayNight);
+            document.getElementById('toggle-greenhouse-btn').addEventListener('click', toggleGreenhouseMode);
+            document.getElementById('level-up-btn').addEventListener('click', levelUp);
+        }
+        
+        // Handle resizing
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Handle mouse/touch click on the canvas (Optimized for easy detection)
+        function onCanvasClick(event) {
+            // Check if modal is open (prevent interaction)
+            if (!document.getElementById('plant-modal').classList.contains('hidden')) {
+                return;
+            }
+
+            // IMPORTANT: Prevent control rotation/zoom on click for tapping UX
+            if (controls) {
+                controls.enabled = false; 
+                // Re-enable controls slightly later to allow camera movement again
+                setTimeout(() => { controls.enabled = true; }, 100); 
+            }
+
+            // Calculate mouse position in normalized device coordinates (-1 to +1)
+            const clientX = event.clientX || (event.touches ? event.touches[0].clientX : 0);
+            const clientY = event.clientY || (event.touches ? event.touches[0].clientY : 0);
+
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = - (clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            
+            // Collect all meshes in the scene for raycasting (including plants, ground, and container)
+            const interactiveObjects = [groundMesh, containerMesh, ...plants.map(p => p.mesh)];
+            const validInteractiveObjects = interactiveObjects.filter(obj => obj);
+
+            // *** OPTIMIZATION: Recursive check (true) ensures all child meshes (plant parts) are hit ***
+            const intersects = raycaster.intersectObjects(validInteractiveObjects, true);
+            
+            if (intersects.length > 0) {
+                const intersect = intersects[0];
+                let clickedMesh = intersect.object;
+                
+                let clickedPlantData = null;
+                
+                // 1. Check if a plant was hit (by traversing up the hierarchy)
+                let current = clickedMesh;
+                while (current && current !== scene) {
+                    // Find the top-level plant mesh in the 'plants' array
+                    const plant = plants.find(p => p.mesh === current);
+                    if (plant) {
+                        clickedPlantData = plant;
+                        break;
+                    }
+                    current = current.parent;
+                }
+
+                if (clickedPlantData) {
+                    // Plant click: Select and Collect
+                    selectPlant(clickedPlantData);
+                    gainCoinsFromTap(intersect.point, event); 
+                } else if (intersect.object.name === 'Ground' || intersect.object.name === 'TerrariumContainer') {
+                    // Ground or Container click: General Tap (easy to hit)
+                    selectPlant(null); // Deselect any plant
+                    gainCoinsFromTap(intersect.point, event);
+                } else {
+                     // Hit something else (e.g., greenhouse frame)
+                    selectPlant(null);
+                }
+            } else {
+                // Clicked outside any objects: Deselect and still grant tap income (since user is clicking in the game area)
+                selectPlant(null);
+                // Optional: Only grant coins if click hits ground/container, not background. 
+                // For maximum ease, we only grant coins if an object is hit.
+            }
+        }
+
+        // Animation Loop
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            TWEEN.update(); // Update TWEEN for coin animations
+            renderer.render(scene, camera);
+        }
+
+        // Start the application when the window loads
+        window.onload = function () {
+            init();
+            animate();
+            startPassiveIncomeLoop();
+        }
+    </script>
+</body>
+</html>
